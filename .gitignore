@@ -1,0 +1,42 @@
+﻿# Environment variables and secrets
+.env
+.env.*
+**/.env
+**/.env.*
+
+# Node.js dependencies
+**/node_modules/
+
+# Next.js generated files
+**/.next/
+**/out/
+**/.vercel/
+**/coverage/
+
+# Maven build output
+**/target/
+
+# IDE files
+.idea/
+.vscode/
+*.iml
+
+# Logs
+*.log
+
+# Certificates and private keys
+*.pem
+*.key
+*.p12
+*.jks
+
+# Operating system files
+.DS_Store
+Thumbs.db
+Desktop.ini
+
+# Local backup files
+**/*backup*
+
+# Local backend logs
+backend/backend-log.txt
