@@ -10,7 +10,6 @@ import org.springframework.web.bind.annotation.*;
 
 @RestController
 @RequestMapping("/api/discovery/greenhouse/boards")
-@CrossOrigin(origins = "http://localhost:3000")
 public class GreenhouseBoardRegistryController {
 
     private final GreenhouseBoardRegistry boardRegistry;

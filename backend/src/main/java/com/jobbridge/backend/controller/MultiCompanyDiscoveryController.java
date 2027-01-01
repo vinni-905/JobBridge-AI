@@ -3,7 +3,6 @@ package com.jobbridge.backend.controller;
 
 import java.util.List;
 
-import org.springframework.web.bind.annotation.CrossOrigin;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -14,7 +13,6 @@ import com.jobbridge.backend.service.MultiCompanyDiscoveryService.DiscoveryRepor
 
 @RestController
 @RequestMapping("/api/discovery")
-@CrossOrigin(origins = "http://localhost:3000")
 public class MultiCompanyDiscoveryController {
 
     private final MultiCompanyDiscoveryService discoveryService;

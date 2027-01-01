@@ -3,7 +3,6 @@ package com.jobbridge.backend.controller;
 
 import java.util.List;
 
-import org.springframework.web.bind.annotation.CrossOrigin;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -15,7 +14,6 @@ import com.jobbridge.backend.service.MultiCompanyDiscoveryService;
 
 @RestController
 @RequestMapping("/api/discovery/greenhouse")
-@CrossOrigin(origins = "http://localhost:3000")
 public class RegisteredGreenhouseDiscoveryController {
 
     private final GreenhouseBoardRegistry boardRegistry;
