@@ -66,11 +66,15 @@ type Job = {
   status: string;
 };
 
-const API_URL = "http://localhost:8082/api/jobs";
-const SAVED_API_URL = "http://localhost:8082/api/saved-jobs";
-const APPLICATIONS_API_URL = "http://localhost:8082/api/applications";
-const DISCOVERY_API_URL = "http://localhost:8082/api/discovery/greenhouse/registered";
-const DISCOVERY_IMPORT_API_URL ="http://localhost:8082/api/discovery/greenhouse/registered/import";
+const API_BASE_URL = (
+  process.env.NEXT_PUBLIC_API_BASE_URL || "http://localhost:8082"
+).replace(/\/+$/, "");
+
+const API_URL = `${API_BASE_URL}/api/jobs`;
+const SAVED_API_URL = `${API_BASE_URL}/api/saved-jobs`;
+const APPLICATIONS_API_URL = `${API_BASE_URL}/api/applications`;
+const DISCOVERY_API_URL = `${API_BASE_URL}/api/discovery/greenhouse/registered`;
+const DISCOVERY_IMPORT_API_URL = `${API_BASE_URL}/api/discovery/greenhouse/registered/import`;
 const navItems = [
   { name: "Overview", icon: "\u25C9" },
   { name: "Find Jobs", icon: "\u2315" },
