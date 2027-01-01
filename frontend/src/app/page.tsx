@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import AuthScreen, { type AuthUser } from "./components/AuthScreen";
 
 type ApiJob = {
   id: number;
@@ -66,15 +67,11 @@ type Job = {
   status: string;
 };
 
-const API_BASE_URL = (
-  process.env.NEXT_PUBLIC_API_BASE_URL || "http://localhost:8082"
-).replace(/\/+$/, "");
-
-const API_URL = `${API_BASE_URL}/api/jobs`;
-const SAVED_API_URL = `${API_BASE_URL}/api/saved-jobs`;
-const APPLICATIONS_API_URL = `${API_BASE_URL}/api/applications`;
-const DISCOVERY_API_URL = `${API_BASE_URL}/api/discovery/greenhouse/registered`;
-const DISCOVERY_IMPORT_API_URL = `${API_BASE_URL}/api/discovery/greenhouse/registered/import`;
+const API_URL = "/api/proxy/jobs";
+const SAVED_API_URL = "/api/proxy/saved-jobs";
+const APPLICATIONS_API_URL = "/api/proxy/applications";
+const DISCOVERY_API_URL = "/api/proxy/discovery/greenhouse/registered";
+const DISCOVERY_IMPORT_API_URL = "/api/proxy/discovery/greenhouse/registered/import";
 const navItems = [
   { name: "Overview", icon: "\u25C9" },
   { name: "Find Jobs", icon: "\u2315" },
@@ -128,8 +125,61 @@ const [employmentType, setEmploymentType] = useState("All employment types");
   const [liveError, setLiveError] = useState("");
   const [refreshing, setRefreshing] = useState(false);
   const [refreshMessage, setRefreshMessage] = useState("");
+  const [user, setUser] = useState<AuthUser | null>(null);
+  const [authLoading, setAuthLoading] = useState(true);
+  const [authError, setAuthError] = useState("");
 
   useEffect(() => {
+    let active = true;
+
+    async function restoreSession() {
+      try {
+        const response = await fetch("/api/auth/me", {
+          cache: "no-store",
+        });
+
+        if (!active) return;
+
+        if (response.status === 401) {
+          setUser(null);
+          return;
+        }
+
+        if (!response.ok) {
+          throw new Error(`Session verification returned ${response.status}`);
+        }
+
+        const currentUser: AuthUser = await response.json();
+
+        if (active) {
+          setUser(currentUser);
+          setAuthError("");
+        }
+      } catch (err) {
+        console.error("Session restoration failed:", err);
+
+        if (active) {
+          setAuthError(
+            "Unable to verify your session. Please check that the backend is running."
+          );
+        }
+      } finally {
+        if (active) {
+          setAuthLoading(false);
+        }
+      }
+    }
+
+    restoreSession();
+
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!user) return;
+
     async function fetchJobs() {
       try {
         setLoading(true);
@@ -196,8 +246,11 @@ const [employmentType, setEmploymentType] = useState("All employment types");
     }
 
     fetchJobs();
-  }, []);
+  }, [user]);
+
   useEffect(() => {
+  if (!user) return;
+
   let active = true;
 
   async function fetchLiveJobs() {
@@ -235,7 +288,7 @@ const [employmentType, setEmploymentType] = useState("All employment types");
   return () => {
     active = false;
   };
-}, []);
+}, [user]);
   const filteredJobs = useMemo(() => {
     return jobs.filter((job) => {
       const term = search.toLowerCase();
@@ -482,6 +535,70 @@ const [employmentType, setEmploymentType] = useState("All employment types");
     }
   }
 
+  async function handleLogout() {
+    try {
+      const response = await fetch("/api/auth/logout", {
+        method: "POST",
+        credentials: "same-origin",
+      });
+
+      if (!response.ok) {
+        throw new Error(`Logout returned ${response.status}`);
+      }
+
+      setUser(null);
+      setSaved([]);
+      setApplied([]);
+      setApplicationRecords([]);
+      setNotesDrafts({});
+      setAuthError("");
+    } catch (err) {
+      console.error("Logout failed:", err);
+      alert("Unable to sign out. Please try again.");
+    }
+  }
+
+  if (authLoading) {
+    return (
+      <main className="flex min-h-screen items-center justify-center bg-[#f7f8fc]">
+        <div className="rounded-2xl border border-slate-200 bg-white px-8 py-6 text-center shadow-sm">
+          <div className="font-bold text-indigo-700">JobBridge AI</div>
+          <p className="mt-3 text-sm text-slate-500">
+            Checking your secure session...
+          </p>
+        </div>
+      </main>
+    );
+  }
+
+  if (authError) {
+    return (
+      <main className="flex min-h-screen items-center justify-center bg-[#f7f8fc] px-5">
+        <div className="max-w-md rounded-2xl border border-red-200 bg-white p-8 text-center">
+          <h1 className="text-lg font-bold text-slate-900">
+            Session verification failed
+          </h1>
+          <p className="mt-3 text-sm text-slate-500">{authError}</p>
+          <button
+            type="button"
+            onClick={() => window.location.reload()}
+            className="mt-5 rounded-xl bg-indigo-600 px-5 py-3 text-sm font-semibold text-white"
+          >
+            Retry
+          </button>
+        </div>
+      </main>
+    );
+  }
+
+  if (!user) {
+    return (
+      <AuthScreen
+        onAuthenticated={(authenticatedUser) => setUser(authenticatedUser)}
+      />
+    );
+  }
+
   return (
     <main className="min-h-screen bg-[#f7f8fc] text-slate-900">
       <div className="flex min-h-screen">
@@ -542,8 +659,27 @@ const [employmentType, setEmploymentType] = useState("All employment types");
                 Your personal job discovery workspace
               </p>
             </div>
-            <div className="rounded-full bg-indigo-50 px-4 py-2 text-sm font-semibold text-indigo-700">
-              India {"\u00B7"} Fresher
+            <div className="flex flex-wrap items-center justify-end gap-3">
+              <div className="rounded-full bg-indigo-50 px-4 py-2 text-sm font-semibold text-indigo-700">
+                India {"\u00B7"} Fresher
+              </div>
+
+              <div className="flex max-w-full items-center gap-3 rounded-full border border-slate-200 bg-white px-3 py-2">
+                <span
+                  className="max-w-40 truncate text-xs font-medium text-slate-600"
+                  title={user.email}
+                >
+                  {user.email}
+                </span>
+
+                <button
+                  type="button"
+                  onClick={handleLogout}
+                  className="whitespace-nowrap rounded-full bg-slate-100 px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-200"
+                >
+                  Sign out
+                </button>
+              </div>
             </div>
           </header>
 
@@ -694,7 +830,8 @@ const [employmentType, setEmploymentType] = useState("All employment types");
     )}
   </div>
 
-  <button
+    {user?.role === "ADMIN" && (
+<button
     type="button"
     onClick={refreshJobs}
     disabled={refreshing || liveLoading}
@@ -702,6 +839,7 @@ const [employmentType, setEmploymentType] = useState("All employment types");
   >
     {refreshing ? "Refreshing..." : "↻ Refresh Jobs"}
   </button>
+  )}
 </div>
 
     {liveLoading && (

@@ -29,11 +29,16 @@ import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
 import com.jobbridge.backend.entity.Application;
 import com.jobbridge.backend.entity.Job;
+import com.jobbridge.backend.entity.User;
+import com.jobbridge.backend.entity.UserRole;
 import com.jobbridge.backend.repository.ApplicationRepository;
 import com.jobbridge.backend.repository.JobRepository;
+import com.jobbridge.backend.repository.UserRepository;
 
 @ExtendWith(MockitoExtension.class)
 class ApplicationControllerTests {
+
+    private static final Long USER_ID = 42L;
 
     @Mock
     private ApplicationRepository applicationRepository;
@@ -41,21 +46,34 @@ class ApplicationControllerTests {
     @Mock
     private JobRepository jobRepository;
 
+    @Mock
+    private UserRepository userRepository;
+
     private MockMvc mockMvc;
 
     @BeforeEach
     void setUp() {
-        ApplicationController controller =
-                new ApplicationController(applicationRepository, jobRepository);
+        ApplicationController controller = new ApplicationController(
+                applicationRepository,
+                jobRepository,
+                userRepository
+        );
 
         mockMvc = MockMvcBuilders
                 .standaloneSetup(controller)
                 .build();
     }
 
+    private User createSampleUser() {
+        User user = new User();
+        user.setId(USER_ID);
+        user.setEmail("user@example.com");
+        user.setRole(UserRole.USER);
+        return user;
+    }
+
     private Job createSampleJob() {
         Job job = new Job();
-
         job.setId(7L);
         job.setTitle("Junior Java Developer");
         job.setCompanyName("GitLab");
@@ -64,40 +82,45 @@ class ApplicationControllerTests {
                 "https://job-boards.greenhouse.io/gitlab/jobs/123456"
         );
         job.setStatus("UNVERIFIED");
-
         return job;
     }
 
     private Application createSampleApplication() {
         Application application = new Application();
-
         application.setId(10L);
         application.setJob(createSampleJob());
+        application.setUser(createSampleUser());
         application.setStatus("APPLIED");
         application.setNotes("Initial application");
-
         return application;
     }
 
     @Test
-    void shouldReturnAllApplications() throws Exception {
+    void shouldReturnOnlyCurrentUsersApplications() throws Exception {
 
-        when(applicationRepository.findAll())
+        when(applicationRepository.findAllByUser_Id(USER_ID))
                 .thenReturn(List.of(createSampleApplication()));
 
-        mockMvc.perform(get("/api/applications"))
+        mockMvc.perform(get("/api/applications")
+                .principal(() -> USER_ID.toString()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$[0].id").value(10))
                 .andExpect(jsonPath("$[0].status").value("APPLIED"))
                 .andExpect(jsonPath("$[0].notes")
                         .value("Initial application"))
                 .andExpect(jsonPath("$[0].job.id").value(7));
+
+        verify(applicationRepository).findAllByUser_Id(USER_ID);
     }
 
     @Test
-    void shouldTrackApplicationSuccessfully() throws Exception {
+    void shouldTrackApplicationForCurrentUser() throws Exception {
 
-        when(applicationRepository.existsByJobId(7L))
+        when(userRepository.findById(USER_ID))
+                .thenReturn(Optional.of(createSampleUser()));
+
+        when(applicationRepository
+                .existsByUser_IdAndJob_Id(USER_ID, 7L))
                 .thenReturn(false);
 
         when(jobRepository.findById(7L))
@@ -117,6 +140,7 @@ class ApplicationControllerTests {
                 """;
 
         mockMvc.perform(post("/api/applications/7")
+                .principal(() -> USER_ID.toString())
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(request))
                 .andExpect(status().isCreated())
@@ -130,12 +154,17 @@ class ApplicationControllerTests {
     }
 
     @Test
-    void shouldRejectDuplicateApplication() throws Exception {
+    void shouldRejectDuplicateApplicationForCurrentUser() throws Exception {
 
-        when(applicationRepository.existsByJobId(7L))
+        when(userRepository.findById(USER_ID))
+                .thenReturn(Optional.of(createSampleUser()));
+
+        when(applicationRepository
+                .existsByUser_IdAndJob_Id(USER_ID, 7L))
                 .thenReturn(true);
 
-        mockMvc.perform(post("/api/applications/7"))
+        mockMvc.perform(post("/api/applications/7")
+                .principal(() -> USER_ID.toString()))
                 .andExpect(status().isConflict());
 
         verify(jobRepository, never()).findById(7L);
@@ -145,22 +174,27 @@ class ApplicationControllerTests {
     @Test
     void shouldReturnNotFoundWhenTrackingMissingJob() throws Exception {
 
-        when(applicationRepository.existsByJobId(999L))
+        when(userRepository.findById(USER_ID))
+                .thenReturn(Optional.of(createSampleUser()));
+
+        when(applicationRepository
+                .existsByUser_IdAndJob_Id(USER_ID, 999L))
                 .thenReturn(false);
 
         when(jobRepository.findById(999L))
                 .thenReturn(Optional.empty());
 
-        mockMvc.perform(post("/api/applications/999"))
+        mockMvc.perform(post("/api/applications/999")
+                .principal(() -> USER_ID.toString()))
                 .andExpect(status().isNotFound());
 
         verify(applicationRepository, never()).save(any(Application.class));
     }
 
     @Test
-    void shouldUpdateApplicationStatusSuccessfully() throws Exception {
+    void shouldUpdateCurrentUsersApplication() throws Exception {
 
-        when(applicationRepository.findById(10L))
+        when(applicationRepository.findByIdAndUser_Id(10L, USER_ID))
                 .thenReturn(Optional.of(createSampleApplication()));
 
         when(applicationRepository.save(any(Application.class)))
@@ -174,6 +208,7 @@ class ApplicationControllerTests {
                 """;
 
         mockMvc.perform(put("/api/applications/10")
+                .principal(() -> USER_ID.toString())
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(request))
                 .andExpect(status().isOk())
@@ -188,7 +223,7 @@ class ApplicationControllerTests {
     @Test
     void shouldRejectInvalidApplicationStatus() throws Exception {
 
-        when(applicationRepository.findById(10L))
+        when(applicationRepository.findByIdAndUser_Id(10L, USER_ID))
                 .thenReturn(Optional.of(createSampleApplication()));
 
         String request = """
@@ -199,6 +234,7 @@ class ApplicationControllerTests {
                 """;
 
         mockMvc.perform(put("/api/applications/10")
+                .principal(() -> USER_ID.toString())
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(request))
                 .andExpect(status().isBadRequest());
@@ -207,9 +243,9 @@ class ApplicationControllerTests {
     }
 
     @Test
-    void shouldReturnNotFoundWhenUpdatingMissingApplication() throws Exception {
+    void shouldNotUpdateAnotherUsersApplication() throws Exception {
 
-        when(applicationRepository.findById(999L))
+        when(applicationRepository.findByIdAndUser_Id(10L, USER_ID))
                 .thenReturn(Optional.empty());
 
         String request = """
@@ -218,7 +254,8 @@ class ApplicationControllerTests {
                 }
                 """;
 
-        mockMvc.perform(put("/api/applications/999")
+        mockMvc.perform(put("/api/applications/10")
+                .principal(() -> USER_ID.toString())
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(request))
                 .andExpect(status().isNotFound());
@@ -227,26 +264,30 @@ class ApplicationControllerTests {
     }
 
     @Test
-    void shouldDeleteApplicationSuccessfully() throws Exception {
+    void shouldDeleteCurrentUsersApplication() throws Exception {
 
-        when(applicationRepository.existsById(10L))
+        when(applicationRepository.existsByIdAndUser_Id(10L, USER_ID))
                 .thenReturn(true);
 
-        mockMvc.perform(delete("/api/applications/10"))
+        mockMvc.perform(delete("/api/applications/10")
+                .principal(() -> USER_ID.toString()))
                 .andExpect(status().isNoContent());
 
-        verify(applicationRepository).deleteById(10L);
+        verify(applicationRepository)
+                .deleteByIdAndUser_Id(10L, USER_ID);
     }
 
     @Test
-    void shouldReturnNotFoundWhenDeletingMissingApplication() throws Exception {
+    void shouldNotDeleteAnotherUsersApplication() throws Exception {
 
-        when(applicationRepository.existsById(999L))
+        when(applicationRepository.existsByIdAndUser_Id(10L, USER_ID))
                 .thenReturn(false);
 
-        mockMvc.perform(delete("/api/applications/999"))
+        mockMvc.perform(delete("/api/applications/10")
+                .principal(() -> USER_ID.toString()))
                 .andExpect(status().isNotFound());
 
-        verify(applicationRepository, never()).deleteById(999L);
+        verify(applicationRepository, never())
+                .deleteByIdAndUser_Id(any(), any());
     }
 }
