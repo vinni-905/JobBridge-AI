@@ -386,13 +386,22 @@ const [employmentType, setEmploymentType] = useState("All employment types");
         throw new Error(`Applications API returned ${response.status}`);
       }
 
-      setApplied((old) => old.includes(id) ? old : [...old, id]);
+      const createdApplication: ApiApplication = await response.json();
+
+      setApplicationRecords((old) => [
+        ...old.filter((item) => item.id !== createdApplication.id),
+        createdApplication,
+      ]);
+
+      setApplied((old) =>
+        old.includes(id) ? old : [...old, id]
+      );
+
     } catch (err) {
       console.error("Tracking application failed:", err);
       alert("Unable to track application. Please check the backend connection.");
     }
   }
-
   async function updateApplicationStatus(jobId: number, status: string) {
     const application = applicationRecords.find(
       (item) => item.job.id === jobId
