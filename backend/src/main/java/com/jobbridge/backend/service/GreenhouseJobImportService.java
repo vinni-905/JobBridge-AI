@@ -6,6 +6,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 
 import com.jobbridge.backend.entity.Job;
@@ -102,11 +103,19 @@ public class GreenhouseJobImportService {
 
             // External listings are never automatically verified.
             job.setStatus("UNVERIFIED");
-
             try {
-                jobRepository.save(job);
+                jobRepository.saveAndFlush(job);
                 imported++;
                 importedTitles.add(title + " - " + company);
+
+            } catch (DataIntegrityViolationException e) {
+
+                // Check whether another request already inserted this URL.
+                if (jobRepository.existsBySourceUrlIgnoreCase(url)) {
+                    duplicates++;
+                } else {
+                    failed++;
+                }
 
             } catch (Exception e) {
                 failed++;
